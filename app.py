@@ -5,131 +5,233 @@ import pandas as pd
 from decimal import Decimal, getcontext
 import math
 
-# Precisión extendida para evitar Momentum Falso (M0b) - Axioma de Identidad Natural
+# Precisión extendida (Axioma de Identidad Natural)
 getcontext().prec = 80
 
 st.set_page_config(
-    page_title="Trayector Cardíaco PPG - Ley de Torres",
+    page_title="Trayector Cardíaco M0 - Ley de Torres",
     layout="wide",
     initial_sidebar_state="collapsed"
 )
 
 # ==============================================================================
-# 1. SENSOR ÓPTICO PPG (CÁMARA + FLASH DEL SMARTPHONE VIA WEBRTC)
+# 1. APLICACIÓN MÓVIL INTEGRADA: SENSOR PPG + MOTOR DE DESENTROPÍA EN VIVO
 # ==============================================================================
 
-SENSOR_PPG_HTML = """
+APP_PPG_TORRES_HTML = """
 <!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="UTF-8">
 <style>
+  * { box-sizing: border-box; }
   body {
     font-family: 'Courier New', monospace;
     background-color: #0e1117;
     color: #fafafa;
     margin: 0;
-    padding: 12px;
-    border-radius: 10px;
-    border: 1px solid #262730;
+    padding: 10px;
   }
-  .panel {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
+  .seccion {
+    background: #131722;
+    border: 1px solid #262730;
+    border-radius: 10px;
+    padding: 14px;
+    margin-bottom: 14px;
+  }
+  .titulo-sec {
+    font-size: 15px;
+    font-weight: bold;
+    color: #fafafa;
+    margin-bottom: 10px;
+    border-bottom: 1px solid #262730;
+    padding-bottom: 6px;
   }
   .controles {
     display: flex;
     gap: 8px;
-    flex-wrap: wrap;
+    margin-bottom: 10px;
   }
   button {
     flex: 1;
-    min-width: 130px;
-    padding: 12px;
+    padding: 12px 8px;
     font-family: 'Courier New', monospace;
     font-weight: bold;
-    font-size: 14px;
+    font-size: 13px;
     border: none;
     border-radius: 6px;
     cursor: pointer;
   }
   #btnIniciar { background-color: #ff4b4b; color: white; }
   #btnDetener { background-color: #31333f; color: #ccc; }
-  #btnCopiar { background-color: #00cc96; color: #0e1117; display: none; }
-  .metricas-vivo {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 8px;
-    background: #161a24;
-    padding: 10px;
-    border-radius: 6px;
-    text-align: center;
-  }
-  .valor { font-size: 18px; font-weight: bold; color: #00cc96; }
-  .etiqueta { font-size: 11px; color: #9fa6b2; }
-  canvas {
-    width: 100%;
-    height: 150px;
-    background: #090b10;
-    border: 1px solid #262730;
-    border-radius: 6px;
-  }
+  #btnReiniciar { background-color: #1f2937; color: #9ca3af; flex: 0.6; }
+
   #estado {
     font-size: 12px;
     color: #ffd166;
     line-height: 1.4;
+    margin-bottom: 10px;
   }
-  #salidaRR {
+
+  /* Grid de métricas dinámicas */
+  .grid-metricas {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .tarjeta {
+    background: #1a1f2e;
+    border: 1px solid #2a3142;
+    border-radius: 8px;
+    padding: 10px 6px;
+    text-align: center;
+  }
+  .tarjeta-etiqueta {
+    font-size: 10px;
+    color: #9fa6b2;
+    margin-bottom: 4px;
+    text-transform: uppercase;
+  }
+  .tarjeta-valor {
+    font-size: 16px;
+    font-weight: bold;
+    color: #00cc96;
+    word-break: break-all;
+  }
+  .tarjeta-sub {
+    font-size: 10px;
+    color: #6b7280;
+    margin-top: 3px;
+  }
+
+  canvas {
     width: 100%;
-    box-sizing: border-box;
-    background: #161a24;
+    height: 165px;
+    background: #090b10;
+    border: 1px solid #262730;
+    border-radius: 8px;
+    display: block;
+  }
+  .leyenda {
+    display: flex;
+    justify-content: center;
+    gap: 16px;
+    font-size: 11px;
+    margin-top: 6px;
+    color: #cbd5e1;
+  }
+  .dot-rojo { color: #ff4b4b; font-weight: bold; }
+  .dot-verde { color: #00cc96; font-weight: bold; }
+  .dot-azul { color: #38bdf8; font-weight: bold; }
+
+  textarea {
+    width: 100%;
+    background: #090b10;
     color: #00cc96;
     border: 1px solid #31333f;
     border-radius: 6px;
     padding: 8px;
     font-family: 'Courier New', monospace;
-    font-size: 12px;
+    font-size: 11px;
+    margin-top: 6px;
+  }
+  .btn-copiar {
+    width: 100%;
+    margin-top: 6px;
+    background-color: #00cc96;
+    color: #0e1117;
   }
 </style>
 </head>
 <body>
-<div class="panel">
+
+<!-- SECCIÓN 1: CAPTURA ÓPTICA EN VIVO -->
+<div class="seccion">
+  <div class="titulo-sec">1. Sensor Óptico PPG (Moto G72 — Flash + Lente Principal)</div>
   <div id="estado">
-    1. Toca <b>Encender Flash y Sensor</b>.<br>
-    2. Cubre suavemente la cámara trasera y el flash con la yema de tu dedo (sin presionar fuerte).
+    Apoya suavemente la yema del dedo cubriendo el <b>Flash LED y el lente superior grande</b>, luego pulsa <b>Encender Flash</b>.
   </div>
-
   <div class="controles">
-    <button id="btnIniciar" onclick="iniciarSensor()">Encender Flash y Sensor</button>
-    <button id="btnDetener" onclick="detenerSensor()">Detener</button>
+    <button id="btnIniciar" onclick="iniciarSensor()">Encender Flash</button>
+    <button id="btnDetener" onclick="detenerSensor()">Pausar</button>
+    <button id="btnReiniciar" onclick="reiniciarDatos()">Limpiar</button>
   </div>
 
-  <div class="metricas-vivo">
-    <div>
-      <div class="valor" id="bpmVivo">--</div>
-      <div class="etiqueta">BPM INSTANTÁNEO</div>
-    </div>
-    <div>
-      <div class="valor" id="deltaVivo">--</div>
-      <div class="etiqueta">ÚLTIMO ΔΦ</div>
-    </div>
-    <div>
-      <div class="valor" id="conteoLatidos">0</div>
-      <div class="etiqueta">LATIDOS (n)</div>
-    </div>
-  </div>
-
-  <canvas id="ondaCanvas" width="600" height="150"></canvas>
-
-  <div>
-    <div class="etiqueta" style="margin-bottom:4px;">Serie R-R Capturada (ms) — Lista para Auditoría de Torres:</div>
-    <textarea id="salidaRR" rows="2" readonly placeholder="Aquí aparecerán los intervalos R-R reales en milisegundos..."></textarea>
-    <button id="btnCopiar" style="width:100%; margin-top:6px;" onclick="copiarRR()">Copiar Serie R-R para Analizar Abajo</button>
+  <canvas id="ondaVivoCanvas" width="600" height="165"></canvas>
+  <div class="leyenda">
+    <span><span class="dot-rojo">━━</span> Señal Óptica Capilar (Pulso en Vivo)</span>
   </div>
 </div>
 
-<!-- Elementos ocultos para captura de video -->
+<!-- SECCIÓN 2: MÉTRICAS DE CONSERVACIÓN DE IDENTIDAD (ACTUALIZACIÓN EN TIEMPO REAL) -->
+<div class="seccion">
+  <div class="titulo-sec">2. Métricas de Conservación de Identidad (Teorema de Torres)</div>
+
+  <div class="grid-metricas">
+    <div class="tarjeta">
+      <div class="tarjeta-etiqueta">Ritmo Cardíaco</div>
+      <div class="tarjeta-valor" id="m_bpm">--</div>
+      <div class="tarjeta-sub" id="m_n">n = 0 latidos</div>
+    </div>
+    <div class="tarjeta">
+      <div class="tarjeta-etiqueta">Identidad Natural (M0)</div>
+      <div class="tarjeta-valor" id="m_m0">--</div>
+      <div class="tarjeta-sub" id="m_mn">Mn: -- ms</div>
+    </div>
+    <div class="tarjeta">
+      <div class="tarjeta-etiqueta">Conservación M0 (D)</div>
+      <div class="tarjeta-valor" id="m_cons">--</div>
+      <div class="tarjeta-sub" id="m_factord">Factor D: --</div>
+    </div>
+  </div>
+
+  <div class="grid-metricas">
+    <div class="tarjeta">
+      <div class="tarjeta-etiqueta">Trayector (Ñ = ΣΔΦ)</div>
+      <div class="tarjeta-valor" id="m_trayector">--</div>
+      <div class="tarjeta-sub">Ordenador de Fase</div>
+    </div>
+    <div class="tarjeta">
+      <div class="tarjeta-etiqueta">Último / Huella ΔΦ</div>
+      <div class="tarjeta-valor" id="m_dphi">--</div>
+      <div class="tarjeta-sub" id="m_huella">Huella: --</div>
+    </div>
+    <div class="tarjeta">
+      <div class="tarjeta-etiqueta">Entropía Torres (Snat)</div>
+      <div class="tarjeta-valor" id="m_snat" style="font-size:13px;">--</div>
+      <div class="tarjeta-sub">Mn / n!</div>
+    </div>
+  </div>
+</div>
+
+<!-- SECCIÓN 3: ONDA SINUSOIDAL COMPARATIVA (Mn vs M0) -->
+<div class="seccion">
+  <div class="titulo-sec">3. Onda Sinusoidal: Pulso Observado (Mn) vs. Identidad Pura (M0)</div>
+  <canvas id="ondaComparativaCanvas" width="600" height="165"></canvas>
+  <div class="leyenda">
+    <span><span class="dot-rojo">━━</span> Pulso Observado (Mn)</span>
+    <span><span class="dot-verde">━━</span> Identidad Natural (M0 = D)</span>
+  </div>
+</div>
+
+<!-- SECCIÓN 4: TRAZA DEL DIFERENCIAL DE FASE (ΔΦ) -->
+<div class="seccion">
+  <div class="titulo-sec">4. Diferencial de Fase (ΔΦ) Latido a Latido</div>
+  <canvas id="faseCanvas" width="600" height="145"></canvas>
+  <div class="leyenda">
+    <span><span class="dot-azul">━━</span> ΔΦ Instantáneo</span>
+    <span><span style="color:#6b7280;">┄┄</span> Orden Puro (ΔΦ = 1.0000)</span>
+  </div>
+</div>
+
+<!-- SECCIÓN 5: REGISTRO R-R EXPORTABLE -->
+<div class="seccion">
+  <div class="titulo-sec">5. Registro de Intervalos R-R Capturados (ms)</div>
+  <textarea id="salidaRR" rows="2" readonly placeholder="Esperando detección de latidos..."></textarea>
+  <button class="btn-copiar" id="btnCopiar" onclick="copiarRR()">Copiar Serie R-R</button>
+</div>
+
 <video id="video" playsinline style="display:none;"></video>
 <canvas id="procCanvas" width="64" height="64" style="display:none;"></canvas>
 
@@ -141,20 +243,28 @@ let activo = false;
 const video = document.getElementById('video');
 const procCanvas = document.getElementById('procCanvas');
 const procCtx = procCanvas.getContext('2d', { willReadFrequently: true });
-const ondaCanvas = document.getElementById('ondaCanvas');
-const ondaCtx = ondaCanvas.getContext('2d');
+
+const vivoCanvas = document.getElementById('ondaVivoCanvas');
+const vivoCtx = vivoCanvas.getContext('2d');
+
+const compCanvas = document.getElementById('ondaComparativaCanvas');
+const compCtx = compCanvas.getContext('2d');
+
+const faseCanvas = document.getElementById('faseCanvas');
+const faseCtx = faseCanvas.getContext('2d');
 
 let bufferSeñal = [];
-let tiemposPicos = [];
 let intervalosRR = [];
 let ultimoPicoTiempo = 0;
 let subiendo = false;
 let valorAnterior = 0;
 
+// Escala de punto fijo BigInt (10^18) para evitar Momentum Falso (M0b)
+const ESCALA = 1000000000000000000n;
+
 async function iniciarSensor() {
   const estado = document.getElementById('estado');
   try {
-    // Solicitar cámara trasera
     stream = await navigator.mediaDevices.getUserMedia({
       video: {
         facingMode: { ideal: "environment" },
@@ -168,26 +278,19 @@ async function iniciarSensor() {
     video.srcObject = stream;
     await video.play();
 
-    // Intentar encender el flash (torch)
     const track = stream.getVideoTracks()[0];
     const capacidades = track.getCapabilities ? track.getCapabilities() : {};
     if (capacidades.torch) {
       await track.applyConstraints({ advanced: [{ torch: true }] });
-      estado.innerHTML = "<span style='color:#00cc96;'>● Flash activo.</span> Mantén el dedo quieto sobre el lente y la luz hasta capturar al menos 8-15 latidos.";
+      estado.innerHTML = "<span style='color:#00cc96;'>● Flash LED encendido.</span> Mantén el dedo quieto; las métricas de Torres se actualizarán automáticamente a partir del 2.º latido.";
     } else {
-      estado.innerHTML = "<span style='color:#ffd166;'>● Cámara activa (sin control automático de flash en este navegador).</span> Usa una fuente de luz externa o enciende la linterna.";
+      estado.innerHTML = "<span style='color:#ffd166;'>● Cámara activa.</span> Si el flash no encendió, activa la linterna del teléfono.";
     }
 
-    // Reiniciar buffers
-    bufferSeñal = [];
-    tiemposPicos = [];
-    intervalosRR = [];
-    ultimoPicoTiempo = 0;
     activo = true;
-    document.getElementById('btnCopiar').style.display = 'none';
     procesarFrame();
   } catch (err) {
-    estado.innerHTML = "<span style='color:#ff4b4b;'>Error de acceso a cámara:</span> " + err.message + ". Asegúrate de abrir el enlace en Chrome/Safari con HTTPS y dar permiso de cámara.";
+    estado.innerHTML = "<span style='color:#ff4b4b;'>Error de cámara:</span> " + err.message;
   }
 }
 
@@ -198,10 +301,26 @@ function detenerSensor() {
     stream.getTracks().forEach(t => t.stop());
     stream = null;
   }
-  document.getElementById('estado').innerHTML = "Sensor detenido. Copia la serie R-R capturada y pégala en el panel inferior.";
-  if (intervalosRR.length >= 2) {
-    document.getElementById('btnCopiar').style.display = 'block';
-  }
+  document.getElementById('estado').innerHTML = "Sensor en pausa. Puedes reanudar o copiar tu serie R-R abajo.";
+}
+
+function reiniciarDatos() {
+  bufferSeñal = [];
+  intervalosRR = [];
+  ultimoPicoTiempo = 0;
+  subiendo = false;
+  valorAnterior = 0;
+  document.getElementById('salidaRR').value = "";
+  ['m_bpm','m_m0','m_cons','m_trayector','m_dphi','m_snat'].forEach(id => {
+    document.getElementById(id).innerText = "--";
+  });
+  document.getElementById('m_n').innerText = "n = 0 latidos";
+  document.getElementById('m_mn').innerText = "Mn: -- ms";
+  document.getElementById('m_factord').innerText = "Factor D: --";
+  document.getElementById('m_huella').innerText = "Huella: --";
+  vivoCtx.clearRect(0, 0, vivoCanvas.width, vivoCanvas.height);
+  compCtx.clearRect(0, 0, compCanvas.width, compCanvas.height);
+  faseCtx.clearRect(0, 0, faseCanvas.width, faseCanvas.height);
 }
 
 function procesarFrame() {
@@ -210,7 +329,6 @@ function procesarFrame() {
   procCtx.drawImage(video, 0, 0, 64, 64);
   const frame = procCtx.getImageData(0, 0, 64, 64).data;
 
-  // Extraer promedio del canal Rojo (R) y verificar saturación de dedo
   let sumaRojo = 0;
   let sumaVerde = 0;
   const pixeles = frame.length / 4;
@@ -221,32 +339,27 @@ function procesarFrame() {
   const promRojo = sumaRojo / pixeles;
   const promVerde = sumaVerde / pixeles;
 
-  // Invertimos señal porque mayor volumen sanguíneo = mayor absorción = menor luz reflejada
   const señalInvertida = 255 - promRojo;
   bufferSeñal.push(señalInvertida);
   if (bufferSeñal.length > 180) bufferSeñal.shift();
 
-  // Filtro pasa-banda simple (media móvil corta - media móvil larga)
   if (bufferSeñal.length > 20) {
     const mediaCorta = promedio(bufferSeñal.slice(-4));
     const mediaLarga = promedio(bufferSeñal.slice(-25));
     const filtrada = mediaCorta - mediaLarga;
-
     const ahora = performance.now();
 
-    // Detección de dedo colocado (canal rojo dominante sobre verde)
     if (promRojo > 120 && promRojo > promVerde * 1.4) {
-      // Detección de cresta sistólica (cruce de pendiente positiva a negativa)
       if (filtrada > valorAnterior && filtrada > 0.15) {
         subiendo = true;
       } else if (subiendo && filtrada < valorAnterior) {
         subiendo = false;
         const deltaMs = ahora - ultimoPicoTiempo;
 
-        // Filtro fisiológico (40 a 200 BPM -> 300ms a 1500ms)
         if (ultimoPicoTiempo > 0 && deltaMs >= 300 && deltaMs <= 1500) {
           intervalosRR.push(Number(deltaMs.toFixed(2)));
-          actualizarUI(deltaMs);
+          document.getElementById('salidaRR').value = intervalosRR.join(", ");
+          actualizarMotorTorres();
         }
         ultimoPicoTiempo = ahora;
       }
@@ -254,59 +367,201 @@ function procesarFrame() {
     valorAnterior = filtrada;
   }
 
-  dibujarOnda();
+  dibujarOndaVivo();
   animId = requestAnimationFrame(procesarFrame);
+}
+
+// ==============================================================================
+// MOTOR MATEMÁTICO DE TORRES EN TIEMPO REAL (M0, Mn, ΔΦ, Ñ, Snat, D)
+// ==============================================================================
+function actualizarMotorTorres() {
+  const n = intervalosRR.length;
+  document.getElementById('m_n').innerText = `n = ${n} latidos`;
+
+  if (n < 2) {
+    const bpm1 = 60000 / intervalosRR[0];
+    document.getElementById('m_bpm').innerText = `${bpm1.toFixed(1)} BPM`;
+    document.getElementById('m_mn').innerText = `Mn: ${intervalosRR[0].toFixed(2)} ms`;
+    return;
+  }
+
+  // Conversión a BigInt escalado (18 decimales) para precisión de fase
+  const rrBig = intervalosRR.map(v => BigInt(Math.round(v * 1e6)) * 1000000000000n);
+
+  let trayectorBig = 0n;
+  const deltasFloat = [];
+
+  for (let i = 0; i < n - 1; i++) {
+    const dPhiBig = (rrBig[i + 1] * ESCALA) / rrBig[i];
+    trayectorBig += dPhiBig;
+    deltasFloat.push(Number(dPhiBig) / 1e18);
+  }
+
+  // Momentum Observado (Mn)
+  const sumaRRBig = rrBig.reduce((a, b) => a + b, 0n);
+  const mnBig = sumaRRBig / BigInt(n);
+  const mnMs = Number(mnBig) / 1e18;
+  const bpmPromedio = 60000 / mnMs;
+
+  // Desentropía de Torres (D): Factor de igualación final
+  const trayectorIdealBig = BigInt(n - 1) * ESCALA;
+  const factorDBig = (trayectorIdealBig * ESCALA) / trayectorBig;
+  const m0Big = (mnBig * factorDBig) / ESCALA;
+
+  const m0Ms = Number(m0Big) / 1e18;
+  const factorD = Number(factorDBig) / 1e18;
+  const trayectorN = Number(trayectorBig) / 1e18;
+
+  // Conservación de Identidad (%)
+  const errorFase = Math.abs(1.0 - factorD);
+  const conservacionPct = Math.max(0.0, (1.0 - errorFase) * 100.0);
+
+  // Huella digital ΔΦ (media * desviación estándar)
+  const mediaDelta = promedio(deltasFloat);
+  const varDelta = promedio(deltasFloat.map(x => Math.pow(x - mediaDelta, 2)));
+  const huellaDelta = mediaDelta * Math.sqrt(varDelta);
+  const ultimoDelta = deltasFloat[deltasFloat.length - 1];
+
+  // Entropía de Torres (Snat = Mn / n!)
+  const nEfectivo = Math.min(n, 50);
+  let factorial = 1.0;
+  for (let k = 2; k <= nEfectivo; k++) factorial *= k;
+  const sNat = mnMs / factorial;
+
+  // Actualizar tarjetas en vivo
+  document.getElementById('m_bpm').innerText = `${bpmPromedio.toFixed(1)} BPM`;
+  document.getElementById('m_m0').innerText = `${m0Ms.toFixed(2)} ms`;
+  document.getElementById('m_mn').innerText = `Mn: ${mnMs.toFixed(2)} ms`;
+  document.getElementById('m_cons').innerText = `${conservacionPct.toFixed(2)}%`;
+  document.getElementById('m_factord').innerText = `Factor D: ${factorD.toFixed(5)}`;
+  document.getElementById('m_trayector').innerText = trayectorN.toFixed(5);
+  document.getElementById('m_dphi').innerText = ultimoDelta.toFixed(4);
+  document.getElementById('m_huella').innerText = `Huella: ${huellaDelta.toFixed(5)}`;
+  document.getElementById('m_snat').innerText = sNat.toExponential(4);
+
+  // Actualizar gráficas comparativas y de fase
+  dibujarOndaComparativa(intervalosRR, m0Ms);
+  dibujarTrazaFase(deltasFloat);
+}
+
+function dibujarOndaVivo() {
+  const w = vivoCanvas.width;
+  const h = vivoCanvas.height;
+  vivoCtx.clearRect(0, 0, w, h);
+  if (bufferSeñal.length < 10) return;
+
+  const ventana = bufferSeñal.slice(-150);
+  const min = Math.min(...ventana);
+  const max = Math.max(...ventana);
+  const rango = (max - min) || 1;
+
+  vivoCtx.strokeStyle = "#ff4b4b";
+  vivoCtx.lineWidth = 2.5;
+  vivoCtx.beginPath();
+  for (let i = 0; i < ventana.length; i++) {
+    const x = (i / (ventana.length - 1)) * w;
+    const norm = (ventana[i] - min) / rango;
+    const y = h - (norm * (h - 24) + 12);
+    if (i === 0) vivoCtx.moveTo(x, y);
+    else vivoCtx.lineTo(x, y);
+  }
+  vivoCtx.stroke();
+}
+
+function dibujarOndaComparativa(rrList, m0Ms) {
+  const w = compCanvas.width;
+  const h = compCanvas.height;
+  compCtx.clearRect(0, 0, w, h);
+
+  // Mostrar últimos 12 latidos para claridad visual
+  const subRR = rrList.slice(-12);
+  const puntosMn = [];
+  const puntosM0 = [];
+
+  let faseMn = 0.0;
+  let faseM0 = 0.0;
+  const freqM0 = 1000.0 / m0Ms;
+
+  for (const rr of subRR) {
+    const dur = rr / 1000.0;
+    const pasos = 24;
+    const dt = dur / pasos;
+    const freqInst = 1000.0 / rr;
+
+    for (let s = 0; s < pasos; s++) {
+      faseMn += 2 * Math.PI * freqInst * dt;
+      faseM0 += 2 * Math.PI * freqM0 * dt;
+      puntosMn.push(Math.sin(faseMn) + 0.25 * Math.sin(2 * faseMn));
+      puntosM0.push(Math.sin(faseM0) + 0.25 * Math.sin(2 * faseM0));
+    }
+  }
+
+  trazarSerie(compCtx, puntosMn, w, h, "#ff4b4b", 2.2);
+  trazarSerie(compCtx, puntosM0, w, h, "#00cc96", 2.0);
+}
+
+function trazarSerie(ctx, datos, w, h, color, grosor) {
+  if (datos.length < 2) return;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = grosor;
+  ctx.beginPath();
+  for (let i = 0; i < datos.length; i++) {
+    const x = (i / (datos.length - 1)) * w;
+    // Rango sinusoidal aprox [-1.3, 1.3]
+    const norm = (datos[i] + 1.3) / 2.6;
+    const y = h - (norm * (h - 24) + 12);
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+}
+
+function dibujarTrazaFase(deltas) {
+  const w = faseCanvas.width;
+  const h = faseCanvas.height;
+  faseCtx.clearRect(0, 0, w, h);
+
+  // Línea de referencia Orden Puro (ΔΦ = 1.0)
+  const yCentro = h / 2;
+  faseCtx.strokeStyle = "#4b5563";
+  faseCtx.setLineDash([5, 5]);
+  faseCtx.lineWidth = 1;
+  faseCtx.beginPath();
+  faseCtx.moveTo(0, yCentro);
+  faseCtx.lineTo(w, yCentro);
+  faseCtx.stroke();
+  faseCtx.setLineDash([]);
+
+  if (deltas.length < 2) return;
+
+  const ventana = deltas.slice(-20);
+  const maxDesv = Math.max(0.05, ...ventana.map(d => Math.abs(d - 1.0)));
+
+  faseCtx.strokeStyle = "#38bdf8";
+  faseCtx.lineWidth = 2.5;
+  faseCtx.beginPath();
+
+  for (let i = 0; i < ventana.length; i++) {
+    const x = (i / (ventana.length - 1)) * w;
+    const desvNorm = (ventana[i] - 1.0) / maxDesv;
+    const y = yCentro - (desvNorm * (h / 2 - 16));
+    if (i === 0) faseCtx.moveTo(x, y);
+    else faseCtx.lineTo(x, y);
+  }
+  faseCtx.stroke();
 }
 
 function promedio(arr) {
   return arr.reduce((a, b) => a + b, 0) / arr.length;
 }
 
-function actualizarUI(rrActual) {
-  const n = intervalosRR.length;
-  const bpm = 60000 / rrActual;
-  document.getElementById('bpmVivo').innerText = bpm.toFixed(1);
-  document.getElementById('conteoLatidos').innerText = n;
-
-  if (n >= 2) {
-    const dPhi = intervalosRR[n - 1] / intervalosRR[n - 2];
-    document.getElementById('deltaVivo').innerText = dPhi.toFixed(4);
-  }
-  document.getElementById('salidaRR').value = intervalosRR.join(", ");
-}
-
-function dibujarOnda() {
-  const w = ondaCanvas.width;
-  const h = ondaCanvas.height;
-  ondaCtx.clearRect(0, 0, w, h);
-
-  if (bufferSeñal.length < 10) return;
-
-  // Normalizar últimos 150 puntos para visualización sinusoidal clara
-  const ventana = bufferSeñal.slice(-150);
-  const min = Math.min(...ventana);
-  const max = Math.max(...ventana);
-  const rango = (max - min) || 1;
-
-  ondaCtx.strokeStyle = "#ff4b4b";
-  ondaCtx.lineWidth = 2.5;
-  ondaCtx.beginPath();
-
-  for (let i = 0; i < ventana.length; i++) {
-    const x = (i / (ventana.length - 1)) * w;
-    const norm = (ventana[i] - min) / rango;
-    const y = h - (norm * (h - 24) + 12);
-    if (i === 0) ondaCtx.moveTo(x, y);
-    else ondaCtx.lineTo(x, y);
-  }
-  ondaCtx.stroke();
-}
-
 function copiarRR() {
   const campo = document.getElementById('salidaRR');
   campo.select();
   navigator.clipboard.writeText(campo.value);
-  document.getElementById('btnCopiar').innerText = "¡Copiado! Pégalo en el cuadro de abajo";
+  const btn = document.getElementById('btnCopiar');
+  btn.innerText = "¡Serie R-R Copiada al Portapapeles!";
+  setTimeout(() => { btn.innerText = "Copiar Serie R-R"; }, 2000);
 }
 </script>
 </body>
@@ -314,157 +569,35 @@ function copiarRR() {
 """
 
 # ==============================================================================
-# 2. NÚCLEO MATEMÁTICO: LEY DE CONSERVACIÓN DE LA IDENTIDAD (TEOREMA DE TORRES)
+# 2. INTERFAZ PRINCIPAL + AUDITORÍA PYTHON DE 80 DÍGITOS (OPCIONAL)
 # ==============================================================================
 
-def calcular_metricas_torres(intervalos_rr_ms):
-    n = len(intervalos_rr_ms)
-    if n < 2:
-        return None
+st.title("Trayector Cardíaco M0 — Ley de Torres")
+st.caption("Sistema de Auditoría de Identidad Estructural y Desentropía de Fase (M0 = D)")
 
-    rr_dec = [Decimal(str(x)) if x > 0 else Decimal('0.0001') for x in intervalos_rr_ms]
+components.html(APP_PPG_TORRES_HTML, height=1120, scrolling=False)
 
-    # Diferenciales de fase instantáneos (ΔΦ_i = RR_{i+1} / RR_i)
-    deltas_phi = [rr_dec[i + 1] / rr_dec[i] for i in range(n - 1)]
-
-    # Ordenador de Fase / Trayector (Ñ = Σ ΔΦ)
-    trayector_N = sum(deltas_phi)
-
-    deltas_float = [float(d) for d in deltas_phi]
-    huella_delta_phi = float(np.mean(deltas_float) * np.std(deltas_float))
-
-    m_observado = sum(rr_dec) / Decimal(str(n))
-    bpm_promedio = Decimal('60000') / m_observado
-
-    # Entropía de Torres (Snat = Mn / n!)
-    n_factorial = Decimal(str(math.factorial(min(n, 50))))
-    s_nat = m_observado / n_factorial
-
-    # Desentropía de Torres (D): Igualación final
-    trayector_ideal = Decimal(str(n - 1))
-    factor_desentropia = trayector_ideal / trayector_N if trayector_N != 0 else Decimal('1')
-    m0_reconstruido = m_observado * factor_desentropia
-
-    error_fase = abs(Decimal('1') - factor_desentropia)
-    conservacion_pct = max(0.0, float((Decimal('1') - error_fase) * Decimal('100')))
-
-    return {
-        "n_latidos": n,
-        "bpm": float(bpm_promedio),
-        "M0_ms": float(m0_reconstruido),
-        "Mn_ms": float(m_observado),
-        "deltas_phi": deltas_float,
-        "huella_delta_phi": huella_delta_phi,
-        "trayector_N": float(trayector_N),
-        "S_nat": f"{s_nat:.6e}",
-        "conservacion_pct": conservacion_pct,
-        "factor_D": float(factor_desentropia)
-    }
-
-
-def generar_ondas_sinusoidales(intervalos_rr_ms, metricas, resolucion_hz=250):
-    t_total = []
-    onda_observada = []
-    onda_m0_conservada = []
-
-    tiempo_acumulado = 0.0
-    fase_observada = 0.0
-    fase_m0 = 0.0
-    freq_m0_hz = 1000.0 / metricas["M0_ms"]
-
-    for rr in intervalos_rr_ms:
-        duracion_seg = rr / 1000.0
-        n_puntos = max(10, int(duracion_seg * resolucion_hz))
-        dt = duracion_seg / n_puntos
-        freq_inst_hz = 1000.0 / rr
-
-        for _ in range(n_puntos):
-            tiempo_acumulado += dt
-            fase_observada += 2.0 * np.pi * freq_inst_hz * dt
-            fase_m0 += 2.0 * np.pi * freq_m0_hz * dt
-
-            pulso_mn = np.sin(fase_observada) + 0.25 * np.sin(2 * fase_observada)
-            pulso_m0 = np.sin(fase_m0) + 0.25 * np.sin(2 * fase_m0)
-
-            t_total.append(tiempo_acumulado)
-            onda_observada.append(pulso_mn)
-            onda_m0_conservada.append(pulso_m0)
-
-    return pd.DataFrame({
-        "Tiempo (s)": t_total,
-        "Pulso Observado (Mn)": onda_observada,
-        "Identidad Natural (M0 - Desentropía)": onda_m0_conservada
-    })
-
-
-# ==============================================================================
-# 3. INTERFAZ MÓVIL DE AUDITORÍA CARDÍACA
-# ==============================================================================
-
-st.title("Trayector Cardíaco M0 (Sensor Óptico PPG)")
-st.caption("Ley de Conservación de la Identidad — Teorema de Torres (M0 = D)")
-
-modo = st.radio(
-    "Modo de Captura:",
-    ("Sensor Óptico Smartphone (Flash + Cámara)", "Simulador Benchmark"),
-    horizontal=True
-)
-
-if modo == "Sensor Óptico Smartphone (Flash + Cámara)":
-    st.subheader("Paso 1: Captura Óptica en Vivo")
-    components.html(SENSOR_PPG_HTML, height=440)
-
-    st.subheader("Paso 2: Auditoría de Desentropía (Pegar Serie R-R)")
-    entrada_rr = st.text_area(
-        "Pega aquí los intervalos R-R capturados por el sensor (en ms):",
-        value="810.5, 825.0, 805.2, 818.4, 830.1, 812.0, 809.8, 822.3",
-        height=70
-    )
-    try:
-        intervalos_rr = [float(x.strip()) for x in entrada_rr.split(",") if x.strip()]
-    except ValueError:
-        st.error("Formato inválido. Asegúrate de que solo haya números separados por comas.")
-        intervalos_rr = []
-else:
-    col_s1, col_s2, col_s3 = st.columns(3)
-    bpm_base = col_s1.slider("BPM Basal (M0)", 45, 180, 72)
-    n_latidos = col_s2.slider("Latidos (n)", 5, 40, 15)
-    desfase_hrv = col_s3.slider("Desfase HRV (%)", 0.0, 25.0, 4.5, step=0.5)
-
-    rng = np.random.default_rng(42)
-    rr_base_ms = 60000.0 / bpm_base
-    ruido = rng.normal(0, rr_base_ms * (desfase_hrv / 100.0), size=n_latidos)
-    intervalos_rr = np.clip(rr_base_ms + ruido, 250.0, 2000.0).tolist()
-
-if len(intervalos_rr) >= 2:
-    metricas = calcular_metricas_torres(intervalos_rr)
-
-    st.markdown("---")
-    st.subheader("Métricas de Conservación de Identidad")
-    c1, c2, c3 = st.columns(3)
-    c1.metric("Ritmo Cardíaco", f"{metricas['bpm']:.1f} BPM", f"n = {metricas['n_latidos']} latidos")
-    c2.metric("Identidad Natural (M0)", f"{metricas['M0_ms']:.2f} ms", f"Mn: {metricas['Mn_ms']:.2f} ms")
-    c3.metric("Conservación M0 (D)", f"{metricas['conservacion_pct']:.2f}%", f"Factor D: {metricas['factor_D']:.5f}")
-
-    c4, c5, c6 = st.columns(3)
-    c4.metric("Trayector (Ñ = ΣΔΦ)", f"{metricas['trayector_N']:.5f}")
-    c5.metric("Huella ΔΦ", f"{metricas['huella_delta_phi']:.5f}")
-    c6.metric("Entropía Torres (Snat)", metricas["S_nat"])
-
-    st.subheader("Onda Sinusoidal: Pulso Observado (Mn) vs. Identidad Pura (M0)")
-    df_ondas = generar_ondas_sinusoidales(intervalos_rr, metricas)
-    st.line_chart(
-        df_ondas.set_index("Tiempo (s)"),
-        color=["#FF4B4B", "#00CC96"],
-        height=300
-    )
-
-    st.subheader("Diferencial de Fase (ΔΦ) Latido a Latido")
-    df_fase = pd.DataFrame({
-        "Latido": range(1, len(metricas["deltas_phi"]) + 1),
-        "Diferencial de Fase (ΔΦ)": metricas["deltas_phi"],
-        "Orden Puro (1.0)": [1.0] * len(metricas["deltas_phi"])
-    }).set_index("Latido")
-    st.line_chart(df_fase, color=["#1F77B4", "#888888"], height=240)
-else:
-    st.warning("Se requieren al menos 2 latidos capturados para calcular el Diferencial de Fase (ΔΦ).")
+with st.expander("Auditoría Offline de Alta Precisión (80 Dígitos Decimal)"):
+    st.write("Pega aquí una serie R-R capturada si deseas verificar el cálculo con precisión Decimal de 80 dígitos:")
+    rr_manual = st.text_input("Serie R-R (ms):", placeholder="Ej: 812.5, 820.1, 808.4...")
+    if rr_manual:
+        try:
+            vals = [Decimal(x.strip()) for x in rr_manual.split(",") if x.strip()]
+            if len(vals) >= 2:
+                n = len(vals)
+                deltas = [vals[i + 1] / vals[i] for i in range(n - 1)]
+                trayector = sum(deltas)
+                mn = sum(vals) / Decimal(str(n))
+                factor_d = Decimal(str(n - 1)) / trayector
+                m0 = mn * factor_d
+                s_nat = mn / Decimal(str(math.factorial(min(n, 50))))
+                st.json({
+                    "n_latidos": n,
+                    "M0_ms": str(m0)[:25],
+                    "Mn_ms": str(mn)[:25],
+                    "Trayector_N": str(trayector)[:25],
+                    "Factor_D": str(factor_d)[:25],
+                    "S_nat": f"{s_nat:.10e}"
+                })
+        except Exception as e:
+            st.error(f"Error en formato numérico: {e}")
